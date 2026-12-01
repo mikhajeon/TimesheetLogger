@@ -788,6 +788,41 @@ class TodayView:
 
     def _draw_progress(self, total: int, target: int, planned: int = 0) -> None:
         self._draw_progress_bar(total, target, planned)
+        self._draw_now_marker()
+
+    def _draw_now_marker(self) -> None:
+        """A small dial on the bar at the current clock time (only while it
+        falls within the work day, and only when viewing today). Redraws
+        itself every 30 s so it creeps along."""
+        canvas = self.progress
+        if not canvas.winfo_exists():
+            return
+        canvas.delete("now")
+        if getattr(self, "_now_job", None) is None:
+            self._now_job = canvas.after(30000, self._now_tick)
+        if getattr(self, "date", today()) != today():
+            return
+        from datetime import datetime
+        settings = self.store.db.settings
+        start = settings.work_start_minutes
+        span = max(30, settings.work_end_minutes - start)
+        now = datetime.now()
+        minutes = now.hour * 60 + now.minute + now.second / 60
+        if not start <= minutes <= start + span:
+            return
+        width = max(1, canvas.winfo_width())
+        x = min(width - 3, max(3, round(width * (minutes - start) / span)))
+        bar_h = PROGRESS_BAR_HEIGHT
+        canvas.create_line(x, 0, x, bar_h + 2, fill=theme.TEXT, width=2, tags="now")
+        canvas.create_oval(x - 3, bar_h + 1, x + 4, bar_h + 8, fill=theme.TEXT,
+                           outline=theme.BG, width=1, tags="now")
+
+    def _now_tick(self) -> None:
+        self._now_job = None
+        try:
+            self._draw_now_marker()
+        except tk.TclError:
+            pass
 
     def _draw_progress_bar(self, total: int, target: int, planned: int = 0) -> None:
         """The day's own progress, against ``target`` (``Settings.
